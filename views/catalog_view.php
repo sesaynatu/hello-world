@@ -100,7 +100,7 @@
 
     <div class="notice">
         Shopping cart is available.
-        Tax, shipping, and checkout will be completed in Week 5.
+        Browse our products, add your favorite items to your cart, and proceed to checkout.
     </div>
 
     <?php if (!empty($error)): ?>
