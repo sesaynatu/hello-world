@@ -68,6 +68,16 @@
             background: #b42318;
         }
 
+        .checkout {
+            background: #176b43;
+            margin-top: 12px;
+        }
+
+        .total {
+            font-size: 22px;
+            font-weight: bold;
+        }
+
         .error {
             background: #f8d7da;
             color: #721c24;
@@ -213,8 +223,29 @@
         </h3>
 
         <p>
-            Tax and shipping will be completed in Week 5.
+            Tax (5%):
+            $<?= number_format((float)$tax, 2) ?>
         </p>
+
+        <p>
+            Shipping (10% of subtotal):
+            $<?= number_format((float)$shipping, 2) ?>
+        </p>
+
+        <p class="total">
+            Order Total:
+            $<?= number_format((float)$grandTotal, 2) ?>
+        </p>
+
+        <?php if (!empty($items)): ?>
+            <form method="POST" action="cart.php">
+                <input type="hidden" name="action" value="checkout">
+                <input type="hidden" name="checkout_csrf"
+                       value="<?= htmlspecialchars($checkoutCsrf, ENT_QUOTES, 'UTF-8') ?>">
+                <button class="checkout" type="submit">Complete Checkout</button>
+            </form>
+            <p><small>Demo checkout only. No payment will be processed.</small></p>
+        <?php endif; ?>
 
     </div>
 
