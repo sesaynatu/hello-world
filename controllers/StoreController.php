@@ -50,6 +50,13 @@ class StoreController {
             }
         }
 
+        // Show the confirmation once after simulated checkout.
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
+        $checkoutMessage = $_SESSION['checkout_message'] ?? '';
+        unset($_SESSION['checkout_message']);
+
         $products = $this->productModel->getAllProducts();
         $cartCount = $this->cartModel->getCartCount();
 
@@ -60,59 +67,91 @@ class StoreController {
     public function showCart() {
         $error = '';
 
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
+        if (empty($_SESSION['checkout_csrf'])) {
+            $_SESSION['checkout_csrf'] = bin2hex(random_bytes(32));
+        }
+        $checkoutCsrf = $_SESSION['checkout_csrf'];
+
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $action = $_POST['action'] ?? '';
-            $productId = filter_var(
-                $_POST['product_id'] ?? null,
-                FILTER_VALIDATE_INT
-            );
 
-            if (!$productId || $productId < 1) {
-                $error = 'Invalid product selected.';
-            } else {
-                try {
-                    if ($action === 'remove') {
-                        $success = $this->cartModel->removeFromCart($productId);
-                    } elseif ($action === 'update') {
-                        $quantity = filter_var(
-                            $_POST['quantity'] ?? null,
-                            FILTER_VALIDATE_INT
-                        );
-
-                        if (
-                            $quantity === false ||
-                            $quantity === null ||
-                            $quantity < 0 ||
-                            $quantity > 999
-                        ) {
-                            $error = 'Enter a quantity between 0 and 999.';
-                        } else {
-                            $success = $this->cartModel->updateQuantity(
-                                $productId,
-                                $quantity
-                            );
-                        }
-                    } else {
-                        $error = 'Invalid cart action.';
-                    }
-
-                    if ($error === '') {
-                        if (!empty($success)) {
-                            header('Location: cart.php');
+            if ($action === 'checkout') {
+                $submittedToken = $_POST['checkout_csrf'] ?? '';
+                if (!is_string($submittedToken) ||
+                    !hash_equals($checkoutCsrf, $submittedToken)) {
+                    $error = 'Checkout request could not be verified.';
+                } else {
+                    try {
+                        if ($this->cartModel->getCartCount() < 1) {
+                            $error = 'Your cart is empty.';
+                        } elseif ($this->cartModel->checkout()) {
+                            $_SESSION['checkout_message'] =
+                                'Checkout completed! Your shopping cart has been cleared.';
+                            $_SESSION['checkout_csrf'] = bin2hex(random_bytes(32));
+                            header('Location: index.php');
                             exit;
+                        } else {
+                            $error = 'Unable to complete checkout.';
                         }
-                        $error = 'Unable to update the cart.';
+                    } catch (PDOException $e) {
+                        error_log($e->getMessage());
+                        $error = 'Unable to complete checkout.';
                     }
-                } catch (PDOException $e) {
-                    error_log($e->getMessage());
-                    $error = 'Unable to update the shopping cart.';
+                }
+            } else {
+                $productId = filter_var(
+                    $_POST['product_id'] ?? null,
+                    FILTER_VALIDATE_INT
+                );
+
+                if (!$productId || $productId < 1) {
+                    $error = 'Invalid product selected.';
+                } else {
+                    try {
+                        $success = false;
+                        if ($action === 'remove') {
+                            $success = $this->cartModel->removeFromCart($productId);
+                        } elseif ($action === 'update') {
+                            $quantity = filter_var(
+                                $_POST['quantity'] ?? null,
+                                FILTER_VALIDATE_INT
+                            );
+                            if ($quantity === false || $quantity === null ||
+                                $quantity < 0 || $quantity > 999) {
+                                $error = 'Enter a quantity between 0 and 999.';
+                            } else {
+                                $success = $this->cartModel->updateQuantity(
+                                    $productId, $quantity
+                                );
+                            }
+                        } else {
+                            $error = 'Invalid cart action.';
+                        }
+
+                        if ($error === '') {
+                            if ($success) {
+                                header('Location: cart.php');
+                                exit;
+                            }
+                            $error = 'Unable to update the cart.';
+                        }
+                    } catch (PDOException $e) {
+                        error_log($e->getMessage());
+                        $error = 'Unable to update the shopping cart.';
+                    }
                 }
             }
         }
 
         $items = $this->cartModel->getCartItems();
         $itemCount = $this->cartModel->getCartCount();
-        $subtotal = $this->cartModel->getSubtotal();
+        $subtotal = round($this->cartModel->getSubtotal(), 2);
+        $tax = round($subtotal * 0.05, 2);
+        $shipping = round($subtotal * 0.10, 2);
+        $grandTotal = round($subtotal + $tax + $shipping, 2);
 
         require __DIR__ . '/../views/cart_view.php';
     }
