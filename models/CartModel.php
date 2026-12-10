@@ -113,6 +113,14 @@ class CartModel {
         ]);
     }
 
+    // Complete a simulated checkout by clearing only this session's cart.
+    // No payment is processed or order record created.
+    public function checkout() {
+        $sql = "DELETE FROM cart_items WHERE session_id = ?";
+        $stmt = $this->pdo->prepare($sql);
+        return $stmt->execute([$this->getSessionId()]);
+    }
+
     // Count all items in the shopping cart
     public function getCartCount() {
         $sql = "SELECT COALESCE(SUM(quantity), 0)
